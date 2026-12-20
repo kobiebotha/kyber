@@ -854,6 +854,17 @@ const RW_ROWS: RwRow[] = [
     ],
   },
   {
+    name: 'PowerSync',
+    plainName: 'PowerSync',
+    cells: [
+      { s: 'no', note: 'External sync service with separate bucket storage in PG or MongoDB' },
+      { s: 'no', note: 'Sync Streams use a subset of SQL to define which rows and columns sync' },
+      { s: 'yes', note: 'Sync Streams deliver incremental row changes; Differential Watch emits query-result diffs from local SQLite' },
+      { s: 'no', note: 'Sync Streams control which rows sync to each client without applying Postgres RLS. Uploaded client writes can still be subject to RLS when the write API runs them under the user’s Postgres role and claims.' },
+      { s: 'yes', note: 'Browser sync with SQLite for offline reads and queued writes, or without SQLite via the PowerSync In-Memory collection for TanStack DB.' },
+    ],
+  },
+  {
     name: 'Hasura Live Queries',
     plainName: 'Hasura Live Queries',
     cells: [

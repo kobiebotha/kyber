@@ -13,7 +13,7 @@ Kyber is a preview that runs inside Postgres. This guide covers settings, role a
 | `kyber.rerun_max_share` | 10% | Share of worker time one live query may consume. At 10%, a 100 ms rerun waits at least 900 ms before running again. Sub-millisecond queries wait only when another query is queued. | Lower to stop a busy query from starving others; raise to keep a query closer to commits. |
 | `kyber.delta_path` | on | Enables incremental per-key probing for queries whose rows map 1:1 to a single table ([below](#delivered-states)). | Turn off to force full reruns on every change. |
 | `kyber.delta_aggregates` | `maintain` | Controls aggregate updates: `maintain` updates kept group states, `probe` re-reads changed groups via SQL, `off` reruns the whole query. | Set to `probe` or `off` when troubleshooting aggregate results. |
-| `kyber.delta_members` | 100,000 rows | Caps how many rows of a table each query remembers the old values of (group, partition, join or sublink columns), when the table's replica identity is neither `FULL` nor covers those columns. A query remembers only rows it has read. | Raise for queries that read more rows than this, or set `REPLICA IDENTITY FULL` on the table to need no map and update aggregates directly. |
+| `kyber.delta_members` | 100,000 rows | Caps how many rows of a table each query remembers, when the table's replica identity leaves out old values the query needs. A maintained aggregate remembers every column it reads, and other queries only their group, partition, join, or sublink columns. Past the cap, an update or delete usually reruns the query. | Raise for queries that read more rows than this of a table that gets updates or deletes, or set `REPLICA IDENTITY FULL` on the table so that nothing needs remembering. |
 
 Most other settings can stay at their defaults (see [the extension's README](../extension/README.md) for warnings, lock timeouts, delta checks, and pass gap). Only a superuser may change Kyber settings. Apply server-wide changes with `ALTER SYSTEM` and reload so running workers pick them up:
 
@@ -216,7 +216,7 @@ Every state a live query delivers is produced by Postgres in one of three ways:
 
 - **A full run.** The worker reruns the entire statement under the subscriber's role and settings and delivers Postgres's exact output.
 - **A delta probe.** For statements whose rows map 1:1 to a single table's rows, the worker runs the statement only for the keys a commit changed and merges the returned rows into the previous state. Unchanged rows carry over.
-- **A group update (aggregates).** For queries grouping one table's rows by its columns, a commit identifies the groups its rows left or joined, and only those groups update. The worker maintains `count`, `sum`, `avg`, `min`, and `max` using Postgres's own aggregate functions and re-reads a group's rows when an inverse is unavailable. Other aggregates probe one group at a time ([the design](design.md#the-delta-path)).
+- **A group update (aggregates).** For aggregate queries over one table or several, only the groups a commit's rows left or joined update. The worker maintains `count`, `sum`, `avg`, `min`, and `max` using Postgres's own aggregate functions and re-reads a group's rows when an inverse is unavailable. Other aggregates probe one group at a time ([the design](design.md#the-delta-path)).
 
 Delta-maintained states are continuously verified against full runs. A modified query is checked once `kyber.delta_check_seconds` (60 s) elapses; queries under 50 ms are also checked in idle worker time (`kyber.delta_scrub_share`), often within milliseconds on a quiet server. Until checked, clients see the delta-built state. Any mismatch logs a `WARNING` naming the statement, increments the `kyber.server()` counter, repairs clients with a full run, and disables the delta path for that statement until restart.
 
@@ -319,7 +319,7 @@ How memory adds up in practice:
 - **Shared queries and RLS:** subscriptions with identical SQL, parameters, role, and settings share one query in the worker (1,000 clients = 1 query). Separate queries reading the same rows (such as per-user RLS queries) share the worker's row-key index: 24 queries over the same 10,000 rows use 223 KB each.
 - **Resident overhead and in-flight runs:** actual worker RSS is roughly `1.5×` what `kyber.max_worker_memory` accounts for, before counting shared buffers. One active rerun sits outside the budget, holding its rows' text (up to `kyber.max_result_bytes`) and output bodies (up to ~4× that).
 - **Default budget:** `kyber.max_worker_memory` defaults to 1/16 of host, container, or systemd RAM (minimum 16 MB; 256 MB on a 4 GB machine), checked at worker start and reload and shown as `max_memory` in `kyber.server()`. Because the limit is per database, three active databases can use 3× as much. See [the design](design.md#what-the-worker-holds) for details on automatic worker recycling.
-- **Coarse scans:** a query that reads a whole table with no [condition Kyber can check](design.md#conditions-beside-an-index) reruns on every write to it. Watch `coarse` and `coarse_queries` in `kyber.server()` to spot them.
+- **Coarse scans:** any write to a table can reach a query with a whole-table dependency, though the delta path can still update it without a full rerun. Common causes are queries with no [condition Kyber can check](design.md#conditions-beside-an-index) or, on logical decoding, unbounded ordered index scans whose `LIMIT` did not fill; watch `coarse` and `coarse_queries` in `kyber.server()` to spot them.
 
 ## `kyber.server()`
 
@@ -393,7 +393,7 @@ sudo -u postgres psql -Atc "SELECT jsonb_pretty(kyber.server()::jsonb)"
 }
 ```
 
-Upgrading from v0.1.x? Remove `kyber.delta_probation` from the server settings and `probation_passes` and `probation_failures` from monitoring. Only test builds expose them in v0.2.0.
+Upgrading monitoring from v0.2.x? Grant `pg_read_all_stats` to dashboard roles so counters stay populated (see the [v0.3.0 release notes](https://github.com/reylosql/kyber/releases/tag/v0.3.0)). From v0.1.x, also remove `kyber.delta_probation` from server settings and `probation_passes` / `probation_failures` from dashboards.
 
 Key fields to monitor:
 
@@ -402,7 +402,7 @@ Key fields to monitor:
 | `worker`, `waiting` | Worker PID (`0` when stopped) and what it waits on while creating its slot (such as open transactions). |
 | `queries`, `subscriptions` | Distinct live queries running in the worker and total subscriptions sharing them. |
 | `memory`, `max_memory` | Current worker memory vs. `kyber.max_worker_memory`, in bytes. |
-| `coarse`, `coarse_queries` | Count and commonest statements of queries that read a whole table with no condition Kyber can check (like `select count(*) from todos`). |
+| `coarse`, `coarse_queries` | Count and commonest statements of queries whose last run holds a whole-table dependency (such as no checkable condition, or an unfilled unbounded ordered `LIMIT` on logical decoding). |
 | `undelivered_bytes`, `evictions` | Shared-memory backlog awaiting reads, and clients evicted for falling behind. |
 | `delta_mismatches`, `off_path` | Delta results that differed from a full run, and statements removed from the delta path. Both should stay `0`. |
 | `recycles`, `last_recycle` | How often and when the worker restarted itself to reclaim permanent Postgres cache memory. |

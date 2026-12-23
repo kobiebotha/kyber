@@ -14,11 +14,11 @@ Most apps do not need live queries. Kyber makes a Postgres `SELECT` live on a se
 
 | Your situation | Consider |
 | --- | --- |
-| Your hosted Postgres provider restricts extensions (such as RDS, Aurora, Cloud SQL, AlloyDB, Azure, Supabase, Neon, PlanetScale, or Heroku) | A tool that runs beside the database or comes with the host. Some hosted providers restrict extensions to an allowlist ([RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.FeatureSupport.Extensions.html), [Azure](https://learn.microsoft.com/en-us/azure/postgresql/extensions/how-to-create-extensions), [Supabase](https://supabase.com/docs/guides/database/extensions), [Neon](https://neon.com/docs/extensions/pg-extensions)). You can upvote Kyber support on [Supabase](https://github.com/supabase/supabase/discussions/33754#discussioncomment-20436945) and [PlanetScale](https://ps-extensions.io), or upvote packaging in [Pigsty](https://github.com/pgsty/pigsty/issues/821). |
+| Your hosted Postgres provider restricts extensions (such as RDS, Aurora, Cloud SQL, AlloyDB, Azure, Supabase, Neon, PlanetScale, or Heroku) | A tool that runs beside the database or comes with the host. Some hosted providers restrict extensions to an allowlist ([RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.FeatureSupport.Extensions.html), [Azure](https://learn.microsoft.com/en-us/azure/postgresql/extensions/how-to-create-extensions), [Supabase](https://supabase.com/docs/guides/database/extensions), [Neon](https://neon.com/docs/extensions/pg-extensions)). You can upvote Kyber support on [Supabase](https://github.com/supabase/supabase/discussions/33754#discussioncomment-20436945) and [PlanetScale](https://ps-extensions.io). |
 | A view a few seconds behind is acceptable | Polling, or refetching after your own writes. |
 | You want data synced into the browser, with offline reads or optimistic writes | A sync engine, such as Zero or Electric. |
 | You want a backend where reactivity is built in, and you are not tied to Postgres | Convex. |
-| You need a large aggregate over outer joins, subqueries, or simultaneously changing multi-table joins kept up to date under heavy writes | A dedicated incremental view engine, such as [Materialize](https://materialize.com/docs/sql/subscribe/) or [Feldera](https://www.feldera.com/). Kyber maintains per-group aggregate states on one table and across 2–5 inner-joined tables when one joined input changes per turn with warm state and complete before/after images ([the design](design.md#aggregates-kept-over-inner-joins)). When multiple inputs change together or over other joins, it probes affected groups or reruns whole. Unordered float sums, `string_agg`, and `array_agg` also rerun whole (deterministic single-table ordered forms with a unique `NOT NULL` key can probe per group). |
+| You need a large aggregate kept up to date under heavy writes, over outer joins or over subqueries whose own tables change often | A dedicated incremental view engine, such as [Materialize](https://materialize.com/docs/sql/subscribe/) or [Feldera](https://www.feldera.com/). Kyber maintains per-group aggregate states on one table and across 2–5 inner-joined tables however many change together, including through views and under row-level security, with warm state and each old row known from the log or [remembered](design.md#old-rows-the-log-leaves-out) ([the design](design.md#aggregates-kept-over-inner-joins)). Without those, or over other joins, it probes affected groups or reruns whole. A change to a table that only a subquery reads reruns the query. Unordered float sums, `string_agg`, and `array_agg` also rerun whole (deterministic single-table ordered forms with a unique `NOT NULL` key can probe per group). |
 | You want every row appended to a log, as an unbounded stream | Logical decoding or `LISTEN`/`NOTIFY`. A live query holds its whole result (100,000 rows by default; see [the settings](production.md#the-settings-to-know)), so it tracks a sliding window instead: `where id > (select max(id) - 100 from events) order by id`. |
 | Nothing new may run inside your primary | Kyber can run on a physical standby from Postgres 16 ([Production](production.md#on-a-standby)). Otherwise, pick a tool that runs as its own service. |
 
@@ -28,11 +28,13 @@ Most apps do not need live queries. Kyber makes a Postgres `SELECT` live on a se
 | --- | --- | --- | --- | --- | --- |
 | Polling | The whole result, on a timer | Any | Your app | Yours | Yours |
 | `LISTEN`/`NOTIFY` | A signal; your app queries again | Any, rerun by your app | Any Postgres | Yours | Yours |
-| [Supabase Realtime](https://supabase.com/docs/guides/realtime/postgres-changes) | Row changes on one table | Column filters | Supabase | Yes | Row-level security, checked per subscriber per change |
+| [Supabase Realtime](https://supabase.com/docs/guides/realtime/postgres-changes) | Row changes on one table | Column filters | Supabase | Yes | Row-level security, checked per subscriber for each insert and update |
 | [Neon Realtime](https://neon.com/docs/realtime/overview) | Query results | Read-only, deterministic SQL | Neon | Yes | Your backend seals each query |
+| [Firebase SQL Connect](https://firebase.google.com/docs/sql-connect/realtime) | Query results, on a timer or a mutation you name | GraphQL, or native SQL | Firebase, over Cloud SQL | Yes | Auth directives on each operation |
 | [Electric](https://electric.ax/docs/guides/shapes) | Rows of a shape | One table with a `WHERE` clause | A service beside any Postgres with logical replication | Yes | [A proxy you run](https://electric.ax/docs/guides/auth) |
 | [Drizzle Pulse](https://orm.drizzle.team/docs/realtime-overview) | Rows of one table that match a filter | Column filters | A library in your Node server, on any Postgres with logical replication | Yours | Yours |
 | [Zero](https://zero.rocicorp.dev/docs/when-to-use) | Query results, in a client-side store | ZQL | A service with a replica, beside Postgres | Yes | Your backend's query and mutation endpoints |
+| [Streamgres](https://github.com/juspay/streamgres) | Full-row views, in memory | Zero client queries (single-table SQL parser) | A Rust service beside Postgres, via logical replication | Yes (`@rocicorp/zero`) | Your backend's query and mutation endpoints |
 | [Convex](https://docs.convex.dev/understanding/) | Query results | TypeScript functions | Convex's own database | Yes | In your functions |
 | [Hasura](https://hasura.io/docs/2.0/subscriptions/postgres/livequery/execution/) | Query results, polled | GraphQL | A service beside any Postgres | Yes | Hasura's permission rules |
 | Kyber | Query results, as row events | Any `SELECT` | A Postgres extension | No | Postgres roles and row-level security |
@@ -49,11 +51,15 @@ A trigger calls `pg_notify`, and your app refetches when the signal arrives. Pay
 
 ### Supabase Realtime
 
-On Supabase, [Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes) streams single-table inserts, updates, and deletes to browsers using `AND`-combined column filters. It checks each change against each subscriber's row-level security on a single thread to preserve ordering. Supabase [recommends Broadcast](https://supabase.com/docs/guides/realtime/subscribing-to-database-changes) from a trigger for most workloads. Both deliver raw row changes rather than query results.
+On Supabase, [Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes) streams single-table inserts, updates, and deletes to browsers using `AND`-combined column filters. It checks each insert and update against each subscriber's row-level security, on a single thread to preserve ordering. Deletes skip that check and carry only the primary key. Supabase [recommends Broadcast](https://supabase.com/docs/guides/realtime/subscribing-to-database-changes) from a trigger for most workloads. Both deliver raw row changes rather than query results.
 
 ### Neon Realtime
 
 [Neon Realtime](https://neon.com/docs/realtime/overview), in public beta since October 2026, makes read-only deterministic SQL live and ships a browser client. Your backend seals each parameterized query into a short-lived capability that browsers subscribe with. Row-level security is not yet supported, and it runs only on Neon.
+
+### Firebase SQL Connect
+
+[Firebase SQL Connect](https://firebase.google.com/docs/sql-connect/realtime) keeps GraphQL queries live over Cloud SQL and ships web, Android, iOS, and Flutter SDKs. Lists, joins, and aggregates refresh on a timer or after the mutations you name. A primary-key lookup also refreshes after a mutation that writes that row by its key. In [our benchmarks](../benchmarks/README.md#firebase-sql-connect), back-to-back writes refreshed a subscription about once a second.
 
 ### Electric
 
@@ -66,6 +72,10 @@ On Supabase, [Postgres Changes](https://supabase.com/docs/guides/realtime/postgr
 ### Zero
 
 [Zero](https://zero.rocicorp.dev/docs/when-to-use) is a sync engine. Its `zero-cache` service keeps a SQLite replica of Postgres and syncs each client's queries into a local store with optimistic writes. Queries are written in ZQL rather than SQL, making it a strong fit for interactive TypeScript clients.
+
+### Streamgres
+
+[Streamgres](https://github.com/juspay/streamgres) is an Apache-2.0 Rust sync engine from Juspay that runs beside Postgres over logical replication and serves unmodified `@rocicorp/zero` browser clients over WebSocket. After setup on the primary (a mutation schema, publication, and DDL triggers), it can follow a primary or replica to maintain full-row views in memory — covering indexed filters, `ORDER BY`/`LIMIT` windows, multi-table joins, and `EXISTS` via the Zero protocol (its SQL parser handles single-table queries only). Queries and mutations route through your application server instead of Postgres row-level security; it omits column projections and arbitrary SQL (aggregates, window functions, CTEs, views, JSON or pattern operators), and clients start a fresh sync after a server restart.
 
 ### Convex
 

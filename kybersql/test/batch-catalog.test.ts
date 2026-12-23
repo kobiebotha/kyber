@@ -372,27 +372,30 @@ describe("a batch's snapshot and the catalog", { skip }, () => {
     }
   });
 
-  faultsTest("a query whose every run meets a change holds no other back", { timeout: 60_000 }, async () => {
-    await setUp([...notes, owned, "create table elsewhere (id int primary key, n int)", "insert into elsewhere values (1, 0)"]);
-    let delivered = 0;
-    const hot = await reader.watch<Row>("select id, body from notes order by id", []);
-    const other = await sql.watch<Row>("select n from elsewhere", [], { onValue: () => void delivered++ });
-    const before = delivered;
-    const runs = await everyTime(
-      gate.started,
-      () => commit([wake, "update elsewhere set n = 1"]),
-      async () => {
-        await sql.query(wake);
-        await anyChange();
-      },
-      () => delivered > before,
-    );
-    assert.ok(runs <= 8, `the other query was shown its commit only after ${runs} runs`);
-    await Promise.all([hot.sync(), other.sync()]);
-    assert.equal(other.data[0]!.n, 1);
-    await hot.close();
-    await other.close();
-  });
+  // Each of the two is put back three times and shown at its fourth turn: 8 runs where they take turns. A run past a batch's time (50 ms) ends the batch, before the other's turn if it comes second: with every run past it, the busy one has all four and one more ahead of the other's first, then one between each two of the other's, 12 in all. A machine that is sometimes that slow comes between, and a query held back for good meets everyTime's own end, at 20.
+  for (const [how, ms] of [["", 0], [", each past a batch's time", 60]] as const)
+    faultsTest(`a query whose every run meets a change${how} holds no other back`, { timeout: 60_000 }, async () => {
+      await setUp([...notes, owned, "create table elsewhere (id int primary key, n int)", "insert into elsewhere values (1, 0)"]);
+      let delivered = 0;
+      const hot = await reader.watch<Row>("select id, body from notes order by id", []);
+      const other = await sql.watch<Row>("select n from elsewhere", [], { onValue: () => void delivered++ });
+      const before = delivered;
+      const runs = await everyTime(
+        gate.started,
+        () => commit([wake, "update elsewhere set n = 1"]),
+        async () => {
+          await sql.query(wake);
+          await anyChange();
+          await sleep(ms);
+        },
+        () => delivered > before,
+      );
+      assert.ok(runs <= 12, `the other query was shown its commit only after ${runs} runs`);
+      await Promise.all([hot.sync(), other.sync()]);
+      assert.equal(other.data[0]!.n, 1);
+      await hot.close();
+      await other.close();
+    });
 
   faultsTest("a run put back keeps its commits and its place: awaitTxId() and sync() wait for the run that shows them", { timeout: 60_000 }, async () => {
     const readable = (then: string) => `create or replace function readable(who text) returns boolean stable language sql as $$ select ${then} $$`;
@@ -563,8 +566,15 @@ describe("a batch's snapshot and the catalog", { skip }, () => {
     // Past the bound its plans' functions hold it back at every run, though it leads with its table locked, and this database's kyber.rerun_max_share of 100 puts none of its runs off: leading every batch, it left the cheap query no batch of its own, and the expensive one no turn.
     const readable = (session: number) => `create or replace function readable_${session}(who text) returns boolean stable language plpgsql as $$ begin return who = 'ada'; end $$`;
     await setUp([...notes, ...[0, 1].map(readable), "create policy own on notes using (readable_0(owner) and readable_1(owner))", "create table elsewhere (id int primary key, n int)", "insert into elsewhere values (1, 0)"]);
-    // Well past the 50 ms a batch takes, on any machine.
-    const text = "select id, owner, (select count(*) from generate_series(1, 3000000))::int as slow from notes order by id";
+    // Well past the 50 ms a batch takes, on any machine, and two of its runs well inside the wait below: 3,000,000 rows take 250 ms on a release build and up to 3.4 s on a sanitized one.
+    const counted = async (rows: number) => {
+      const from = performance.now();
+      await sql.query(`select count(*) from generate_series(1, ${rows})`);
+      return performance.now() - from;
+    };
+    await counted(1);
+    const rows = Math.min(3000000, Math.round((300000 * 300) / (await counted(300000))));
+    const text = `select id, owner, (select count(*) from generate_series(1, ${rows}))::int as slow from notes order by id`;
     const live = await reader.watch<Row>(text, []);
     const quick = await sql.watch<Row>("select n from elsewhere", []);
     const other = await sql.watch<Row>(slow("n", "from elsewhere"), []);

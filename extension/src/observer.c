@@ -5318,6 +5318,13 @@ kyber_plan_probes_alone(PlannedStmt *stmt)
 	return stmt->commandType == CMD_SELECT && !stmt->hasModifyingCTE && stmt->rowMarks == NIL && !plan_verdict(stmt)->cannot_probe;
 }
 
+/* Whether the plan runs code of the database's own, or anything else that could leave the session other than it found it (may_set): what a value worked out by it depends on is then not the query's settings and the tables it reads alone. */
+bool
+kyber_plan_calls_own(PlannedStmt *stmt)
+{
+	return plan_verdict(stmt)->may_set;
+}
+
 /* Those relations for every type a plan's values have (made_type) and every type in `ptypes`, a statement's parameters: a value bound to one is read as its type is then, whether or not the plan kept it. */
 List *
 kyber_plan_type_relations(PlannedStmt *stmt, const Oid *ptypes, int nptypes)
@@ -6344,20 +6351,22 @@ kyber_capture_snapshot(StringInfo readset)
 }
 
 static void capture_rels(StringInfo readset, const Oid *except, int nexcept);
+static char *capture_coarse(MemoryContext cxt, const KyberHybridFilter *filters);
 
 /*
  * The read set as the decoder reads it. The read set opens with the
  * snapshot the query ran in: the decoder reports every recent commit it does not show that wrote
  * a table the query read, since a commit can be in the WAL before the read set and still not be
- * visible to the query.
+ * visible to the query. Return the tables read whole by name in names_cxt, if given, only once
+ * the read set is final: an index scan that did not fill its LIMIT can still read a table whole.
  */
-void
-kyber_capture_end(StringInfo readset)
+char *
+kyber_capture_end(StringInfo readset, MemoryContext names_cxt, const KyberHybridFilter *filters)
 {
 	ListCell   *lc;
 
 	if (!capturing && cap_refused == NULL)
-		return;
+		return NULL;
 	/* Apply ORDER BY ... LIMIT N watermarks for full windows before serializing read set */
 	if (!cap_core_mode && cap_hooks != NIL && cap_run_cxt != NULL)
 	{
@@ -6408,6 +6417,7 @@ kyber_capture_end(StringInfo readset)
 	if (cap_calls_bodies)
 		appendStringInfoString(readset, "F\n");
 	capture_rels(readset, NULL, 0);
+	return names_cxt ? capture_coarse(names_cxt, filters) : NULL;
 }
 
 /* What a run read of every relation but the driving table, or its partitions: a keyed probe's own read set, beside the run's. */
@@ -6561,14 +6571,13 @@ kyber_capture_hidden(void)
  * tables a sequential scan read, which take a WatchLock on the whole table, but those whose writes `filters` (a
  * query's hybrid filters) weigh by value.
  */
-char *
-kyber_capture_coarse(MemoryContext cxt, const KyberHybridFilter *filters)
+static char *
+capture_coarse(MemoryContext cxt, const KyberHybridFilter *filters)
 {
 	ListCell   *lc;
 	StringInfoData names;
 
 	names.data = NULL;
-	settle_keys();
 	foreach(lc, cap_rels)
 	{
 		CapRel	   *rel = lfirst(lc);

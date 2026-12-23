@@ -1,5 +1,6 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import './how-it-works-charts.css';
+import { RW_COLS, RW_ROWS, RW_STATE_LABEL, type RwState } from './related-work';
 import { useTapNote } from './tap-note';
 import { wordmark } from './wordmark';
 
@@ -217,6 +218,32 @@ function TufteBenchCard({
   );
 }
 
+/** Sharp 0px SVG drafting plate with 6px L-corner brackets matching Darjeeling's drafting frame. */
+function BracketBox({
+  x,
+  y,
+  w,
+  h,
+  accent = false,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  accent?: boolean;
+}) {
+  const t = 6;
+  const x2 = x + w;
+  const y2 = y + h;
+  const d = `M${x} ${y + t}V${y}H${x + t}M${x2 - t} ${y}H${x2}V${y + t}M${x} ${y2 - t}V${y2}H${x + t}M${x2 - t} ${y2}H${x2}V${y2 - t}`;
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={0} className={accent ? 'kh-svg-box-accent' : 'kh-svg-box'} />
+      <path d={d} className={accent ? 'kh-svg-tick-accent' : 'kh-svg-tick'} />
+    </g>
+  );
+}
+
 export function ArchitectureDiagram() {
   return (
     <figure className="kh-fig not-prose">
@@ -241,13 +268,13 @@ export function ArchitectureDiagram() {
           </defs>
 
           {/* Outer boundary: Postgres server */}
-          <rect x="208" y="8" width="444" height="280" rx="11" className="kh-svg-server" />
+          <rect x="208" y="8" width="444" height="280" rx="0" className="kh-svg-server" />
           <text x="224" y="28" className="kh-svg-server-label">
             Postgres server
           </text>
 
           {/* Inner boundary: kyber extension nested inside Postgres */}
-          <rect x="220" y="38" width="420" height="170" rx="9" className="kh-svg-ext" />
+          <rect x="220" y="38" width="420" height="170" rx="0" className="kh-svg-ext" />
           <svg
             x="234"
             y="45.5"
@@ -264,7 +291,7 @@ export function ArchitectureDiagram() {
           </svg>
 
           {/* App Server (outside Postgres) */}
-          <rect x="6" y="96" width="120" height="74" rx="8" className="kh-svg-box" />
+          <BracketBox x={6} y={96} w={120} h={74} />
           <text x="66" y="125" textAnchor="middle" className="kh-svg-title">
             App server
           </text>
@@ -276,7 +303,7 @@ export function ArchitectureDiagram() {
           </text>
 
           {/* Client PG backend + Shared Memory Queue (inside kyber extension) */}
-          <rect x="232" y="96" width="128" height="74" rx="8" className="kh-svg-box" />
+          <BracketBox x={232} y={96} w={128} h={74} />
           <text x="296" y="125" textAnchor="middle" className="kh-svg-title">
             PG backend + DSM
           </text>
@@ -288,13 +315,13 @@ export function ArchitectureDiagram() {
           </text>
 
           {/* Background Worker (inside kyber extension) */}
-          <rect x="396" y="66" width="232" height="130" rx="8" className="kh-svg-box-accent" />
+          <BracketBox x={396} y={66} w={232} h={130} accent />
           <text x="512" y="86" textAnchor="middle" className="kh-svg-title">
             Per-DB background worker
           </text>
 
           {/* Inner modules */}
-          <rect x="410" y="96" width="96" height="42" rx="6" className="kh-svg-box" />
+          <rect x="410" y="96" width="96" height="42" rx="0" className="kh-svg-box" />
           <text x="458" y="114" textAnchor="middle" className="kh-svg-title">
             Observer
           </text>
@@ -302,7 +329,7 @@ export function ArchitectureDiagram() {
             index ranges
           </text>
 
-          <rect x="516" y="96" width="98" height="42" rx="6" className="kh-svg-box" />
+          <rect x="516" y="96" width="98" height="42" rx="0" className="kh-svg-box" />
           <text x="565" y="114" textAnchor="middle" className="kh-svg-title">
             Rerun &amp; delta
           </text>
@@ -310,7 +337,7 @@ export function ArchitectureDiagram() {
             probes &amp; diffs
           </text>
 
-          <rect x="410" y="146" width="204" height="40" rx="6" className="kh-svg-box" />
+          <rect x="410" y="146" width="204" height="40" rx="0" className="kh-svg-box" />
           <text x="512" y="164" textAnchor="middle" className="kh-svg-title">
             WAL matcher
           </text>
@@ -319,7 +346,7 @@ export function ArchitectureDiagram() {
           </text>
 
           {/* Postgres WAL (inside Postgres server, outside kyber extension) */}
-          <rect x="396" y="236" width="232" height="40" rx="8" className="kh-svg-box" />
+          <BracketBox x={396} y={236} w={232} h={40} />
           <text x="512" y="255" textAnchor="middle" className="kh-svg-title">
             Postgres WAL
           </text>
@@ -361,12 +388,12 @@ export function ArchitectureDiagram() {
             </marker>
           </defs>
 
-          <rect x="4" y="108" width="292" height="408" rx="11" className="kh-svg-server" />
+          <rect x="4" y="108" width="292" height="408" rx="0" className="kh-svg-server" />
           <text x="16" y="127" className="kh-svg-server-label">
             Postgres server
           </text>
 
-          <rect x="12" y="136" width="276" height="288" rx="9" className="kh-svg-ext" />
+          <rect x="12" y="136" width="276" height="288" rx="0" className="kh-svg-ext" />
           <svg
             x="24"
             y="144"
@@ -382,7 +409,7 @@ export function ArchitectureDiagram() {
             <path transform={wordmark.wordTransform} d={wordmark.word} />
           </svg>
 
-          <rect x="60" y="6" width="180" height="72" rx="8" className="kh-svg-box" />
+          <BracketBox x={60} y={6} w={180} h={72} />
           <text x="150" y="33" textAnchor="middle" className="kh-svg-title">
             App server
           </text>
@@ -393,7 +420,7 @@ export function ArchitectureDiagram() {
             ordinary PG conn
           </text>
 
-          <rect x="60" y="166" width="180" height="74" rx="8" className="kh-svg-box" />
+          <BracketBox x={60} y={166} w={180} h={74} />
           <text x="150" y="195" textAnchor="middle" className="kh-svg-title">
             PG backend + DSM
           </text>
@@ -404,12 +431,12 @@ export function ArchitectureDiagram() {
             zero WAL written
           </text>
 
-          <rect x="22" y="276" width="256" height="136" rx="8" className="kh-svg-box-accent" />
+          <BracketBox x={22} y={276} w={256} h={136} accent />
           <text x="150" y="296" textAnchor="middle" className="kh-svg-title">
             Per-DB background worker
           </text>
 
-          <rect x="32" y="306" width="114" height="44" rx="6" className="kh-svg-box" />
+          <rect x="32" y="306" width="114" height="44" rx="0" className="kh-svg-box" />
           <text x="89" y="324" textAnchor="middle" className="kh-svg-title">
             Observer
           </text>
@@ -417,7 +444,7 @@ export function ArchitectureDiagram() {
             index ranges
           </text>
 
-          <rect x="154" y="306" width="114" height="44" rx="6" className="kh-svg-box" />
+          <rect x="154" y="306" width="114" height="44" rx="0" className="kh-svg-box" />
           <text x="211" y="324" textAnchor="middle" className="kh-svg-title">
             Rerun &amp; delta
           </text>
@@ -425,7 +452,7 @@ export function ArchitectureDiagram() {
             probes &amp; diffs
           </text>
 
-          <rect x="32" y="358" width="236" height="42" rx="6" className="kh-svg-box" />
+          <rect x="32" y="358" width="236" height="42" rx="0" className="kh-svg-box" />
           <text x="150" y="376" textAnchor="middle" className="kh-svg-title">
             WAL matcher
           </text>
@@ -433,7 +460,7 @@ export function ArchitectureDiagram() {
             hash + range tree + keys
           </text>
 
-          <rect x="22" y="462" width="256" height="42" rx="8" className="kh-svg-box" />
+          <BracketBox x={22} y={462} w={256} h={42} />
           <text x="150" y="481" textAnchor="middle" className="kh-svg-title">
             Postgres WAL
           </text>
@@ -526,7 +553,7 @@ export function DeltaPathDiagram() {
             </marker>
           </defs>
 
-          <rect x="6" y="14" width="136" height="66" rx="8" className="kh-svg-box" />
+          <BracketBox x={6} y={14} w={136} h={66} />
           <text x="74" y="42" textAnchor="middle" className="kh-svg-title">
             1. Commit
           </text>
@@ -534,7 +561,7 @@ export function DeltaPathDiagram() {
             todos.id = 42
           </text>
 
-          <rect x="166" y="14" width="146" height="66" rx="8" className="kh-svg-box-accent" />
+          <BracketBox x={166} y={14} w={146} h={66} accent />
           <text x="239" y="42" textAnchor="middle" className="kh-svg-title">
             2. Keyed probe
           </text>
@@ -542,7 +569,7 @@ export function DeltaPathDiagram() {
             + WHERE id = 42
           </text>
 
-          <rect x="336" y="14" width="154" height="66" rx="8" className="kh-svg-box-accent" />
+          <BracketBox x={336} y={14} w={154} h={66} accent />
           <text x="413" y="42" textAnchor="middle" className="kh-svg-title">
             3. Postgres executor
           </text>
@@ -550,7 +577,7 @@ export function DeltaPathDiagram() {
             RLS, joins, TOAST
           </text>
 
-          <rect x="514" y="14" width="140" height="66" rx="8" className="kh-svg-box" />
+          <BracketBox x={514} y={14} w={140} h={66} />
           <text x="584" y="42" textAnchor="middle" className="kh-svg-title">
             4. Merge &amp; emit
           </text>
@@ -575,7 +602,7 @@ export function DeltaPathDiagram() {
             </marker>
           </defs>
 
-          <rect x="50" y="6" width="200" height="54" rx="8" className="kh-svg-box" />
+          <BracketBox x={50} y={6} w={200} h={54} />
           <text x="150" y="29" textAnchor="middle" className="kh-svg-title">
             1. Commit
           </text>
@@ -583,7 +610,7 @@ export function DeltaPathDiagram() {
             todos.id = 42
           </text>
 
-          <rect x="50" y="84" width="200" height="54" rx="8" className="kh-svg-box-accent" />
+          <BracketBox x={50} y={84} w={200} h={54} accent />
           <text x="150" y="107" textAnchor="middle" className="kh-svg-title">
             2. Keyed probe
           </text>
@@ -591,7 +618,7 @@ export function DeltaPathDiagram() {
             + WHERE id = 42
           </text>
 
-          <rect x="50" y="162" width="200" height="54" rx="8" className="kh-svg-box-accent" />
+          <BracketBox x={50} y={162} w={200} h={54} accent />
           <text x="150" y="185" textAnchor="middle" className="kh-svg-title">
             3. Postgres executor
           </text>
@@ -599,7 +626,7 @@ export function DeltaPathDiagram() {
             RLS, joins, TOAST
           </text>
 
-          <rect x="50" y="240" width="200" height="54" rx="8" className="kh-svg-box" />
+          <BracketBox x={50} y={240} w={200} h={54} />
           <text x="150" y="263" textAnchor="middle" className="kh-svg-title">
             4. Merge &amp; emit
           </text>
@@ -739,167 +766,6 @@ export function Footnote({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
-type RwState = 'yes' | 'partial' | 'no' | 'na';
-interface RwCell {
-  s: RwState;
-  note?: string;
-}
-interface RwRow {
-  name: ReactNode;
-  plainName: string;
-  self?: boolean;
-  cells: [RwCell, RwCell, RwCell, RwCell, RwCell];
-}
-
-const RW_COLS = ['In PG', 'Any SQL', 'Row diffs', 'PG RLS', 'Browser'] as const;
-
-const RW_ROWS: RwRow[] = [
-  {
-    name: 'Oracle CQN / SQL Server QN',
-    plainName: 'Oracle CQN / SQL Server QN',
-    cells: [
-      { s: 'na', note: 'In-database inside Oracle or SQL Server, not Postgres' },
-      { s: 'no', note: 'Restricted query subsets (indexed-view rules in SQL Server)' },
-      { s: 'no', note: 'Invalidation signal only; the application refetches' },
-      { s: 'na', note: 'Oracle VPD or SQL Server RLS, not Postgres' },
-      { s: 'no', note: 'Server-side refetch' },
-    ],
-  },
-  {
-    name: 'Postgres LISTEN / NOTIFY',
-    plainName: 'Postgres LISTEN / NOTIFY',
-    cells: [
-      { s: 'yes', note: 'Built into Postgres' },
-      { s: 'yes', note: 'Application chooses which SQL to rerun on each signal' },
-      { s: 'no', note: 'Commit-locked signal only (8 KB payload cap)' },
-      { s: 'yes', note: 'Evaluated when the application refetches' },
-      { s: 'no', note: 'Server-side listener' },
-    ],
-  },
-  {
-    name: <code>pg_ivm</code>,
-    plainName: 'pg_ivm',
-    cells: [
-      { s: 'yes', note: 'Postgres C extension' },
-      { s: 'no', note: 'Restricted SELECT subset for static materialized views' },
-      { s: 'no', note: 'Updates a materialized table synchronously via triggers; no client push' },
-      { s: 'no', note: 'Not supported on IVM views' },
-      { s: 'na', note: 'In-database materialized view queried via SQL, not a client transport' },
-    ],
-  },
-  {
-    name: 'Materialize / Feldera',
-    plainName: 'Materialize / Feldera',
-    cells: [
-      { s: 'no', note: 'Separate stateful streaming cluster' },
-      { s: 'yes', note: 'Streaming SQL with full algebraic IVM (Z-sets)' },
-      { s: 'yes', note: 'Streams incremental Z-set diffs via SUBSCRIBE' },
-      { s: 'no', note: 'No native Postgres RLS evaluation' },
-      { s: 'no', note: 'Server-side streams' },
-    ],
-  },
-  {
-    name: 'ReadySet / Noria',
-    plainName: 'ReadySet / Noria',
-    cells: [
-      { s: 'no', note: 'External read-cache proxy' },
-      { s: 'partial', note: 'Cached SQL subset over partially stateful WAL dataflow' },
-      { s: 'no', note: 'Accelerates cached reads rather than pushing live diffs' },
-      { s: 'partial', note: 'Limited Postgres RLS support' },
-      { s: 'na', note: 'Server-side SQL read-cache proxy, not a browser client' },
-    ],
-  },
-  {
-    name: 'Convex',
-    plainName: 'Convex',
-    cells: [
-      { s: 'na', note: 'Own database and TypeScript runtime, not Postgres' },
-      { s: 'no', note: 'TypeScript query functions with runtime index-range read sets' },
-      { s: 'yes', note: 'Pushes reactive query updates over WebSocket' },
-      { s: 'na', note: 'Own database; authorization lives in TypeScript functions' },
-      { s: 'yes', note: 'Browser WebSocket client with optimistic updates' },
-    ],
-  },
-  {
-    name: 'Supabase Postgres Changes',
-    plainName: 'Supabase Postgres Changes',
-    cells: [
-      { s: 'no', note: 'External Elixir Realtime cluster' },
-      { s: 'no', note: 'Single-table column filters' },
-      { s: 'partial', note: 'Streams single-table row changes rather than query diffs' },
-      { s: 'yes', note: 'Evaluates RLS per subscriber per event on one thread' },
-      { s: 'yes', note: 'Browser WebSocket client' },
-    ],
-  },
-  {
-    name: 'Electric',
-    plainName: 'Electric',
-    cells: [
-      { s: 'no', note: 'External Elixir service serving CDN-cacheable HTTP shape logs' },
-      { s: 'no', note: 'Single-table Shapes (WHERE + subqueries); joins run client-side (e.g. TanStack DB)' },
-      { s: 'partial', note: 'Streams incremental shape row changes rather than arbitrary query diffs' },
-      { s: 'no', note: 'Access control lives in an auth proxy in front of shape endpoints' },
-      { s: 'yes', note: 'HTTP shape sync into browser stores (often paired with TanStack DB for local queries and optimistic UI)' },
-    ],
-  },
-  {
-    name: 'Rocicorp Zero',
-    plainName: 'Rocicorp Zero',
-    cells: [
-      { s: 'no', note: 'External zero-cache service with a SQLite replica beside Postgres' },
-      { s: 'no', note: 'Queries are written in ZQL (TypeScript query builder), not SQL' },
-      { s: 'yes', note: 'Streams incremental ZQL query diffs from zero-cache over WebSocket' },
-      { s: 'no', note: 'Access control lives in backend query and mutator endpoints' },
-      { s: 'yes', note: 'Built-in client store with local ZQL queries and optimistic mutators' },
-    ],
-  },
-  {
-    name: 'PowerSync',
-    plainName: 'PowerSync',
-    cells: [
-      { s: 'no', note: 'External sync service with separate bucket storage in PG or MongoDB' },
-      { s: 'no', note: 'Sync Streams use a subset of SQL to define which rows and columns sync' },
-      { s: 'yes', note: 'Sync Streams deliver incremental row changes; Differential Watch emits query-result diffs from local SQLite' },
-      { s: 'no', note: 'Sync Streams control which rows sync to each client without applying Postgres RLS. Uploaded client writes can still be subject to RLS when the write API runs them under the user’s Postgres role and claims.' },
-      { s: 'yes', note: 'Browser sync with SQLite for offline reads and queued writes, or without SQLite via the PowerSync In-Memory collection for TanStack DB.' },
-    ],
-  },
-  {
-    name: 'Hasura Live Queries',
-    plainName: 'Hasura Live Queries',
-    cells: [
-      { s: 'no', note: 'External GraphQL server' },
-      { s: 'no', note: 'GraphQL subscriptions (cohort-batched 1 s poll default)' },
-      { s: 'yes', note: 'Pushes subscription updates over WebSocket' },
-      { s: 'no', note: 'Uses Hasura permission rules' },
-      { s: 'yes', note: 'Browser GraphQL WebSocket client' },
-    ],
-  },
-  {
-    name: 'Neon Realtime',
-    plainName: 'Neon Realtime',
-    cells: [
-      { s: 'no', note: 'Managed live-query service on Neon' },
-      { s: 'yes', note: 'Deterministic read-only SQL' },
-      { s: 'yes', note: 'Streams live query diffs' },
-      { s: 'no', note: 'Server-sealed capability tokens; Postgres RLS unsupported' },
-      { s: 'yes', note: 'Browser client with optimistic UI' },
-    ],
-  },
-  {
-    name: <strong>Kyber</strong>,
-    plainName: 'Kyber',
-    self: true,
-    cells: [
-      { s: 'yes', note: 'Standard C extension inside Postgres 14–19' },
-      { s: 'yes', note: 'Any deterministic SELECT (joins, aggregates, CTEs, windows)' },
-      { s: 'yes', note: 'Runtime read sets + checked probes; row-level diffs over SQL' },
-      { s: 'yes', note: 'Per-subscriber role, session settings, and RLS inside Postgres' },
-      { s: 'no', note: 'Server-side by design (SQL / kybersql); backend fans out to clients' },
-    ],
-  },
-];
-
 function RwGlyph({ state }: { state: RwState }) {
   if (state === 'yes') {
     return (
@@ -930,13 +796,6 @@ function RwGlyph({ state }: { state: RwState }) {
   );
 }
 
-const RW_STATE_LABEL: Record<RwState, string> = {
-  yes: 'Supported',
-  partial: 'Partial',
-  no: 'Not supported',
-  na: 'Does not apply',
-};
-
 /** Editorial trade-off matrix for the Related work section using ✓ / ◐ / × / — marks. */
 export function RelatedWorkTable() {
   const [openNote, toggleNote] = useTapNote('.kh-rw-mark');
@@ -958,9 +817,9 @@ export function RelatedWorkTable() {
           </thead>
           <tbody>
             {RW_ROWS.map((row, ri) => (
-              <tr key={row.plainName} className={row.self ? 'kh-rw-self' : undefined}>
+              <tr key={row.name} className={row.self ? 'kh-rw-self' : undefined}>
                 <th scope="row" className="kh-rw-sys">
-                  {row.name}
+                  {row.code ? <code>{row.name}</code> : row.self ? <strong>{row.name}</strong> : row.name}
                 </th>
                 {row.cells.map((cell, ci) => {
                   const col = RW_COLS[ci]!;
@@ -971,9 +830,9 @@ export function RelatedWorkTable() {
                       <button
                         type="button"
                         className={`kh-rw-mark is-${cell.s}`}
-                        data-open={(cell.note && openNote === `${row.plainName}:${col}`) || undefined}
-                        onClick={() => cell.note && toggleNote(`${row.plainName}:${col}`)}
-                        aria-label={`${row.plainName}, ${col}: ${RW_STATE_LABEL[cell.s]}${cell.note ? `. ${cell.note}` : ''}`}
+                        data-open={(cell.note && openNote === `${row.name}:${col}`) || undefined}
+                        onClick={() => cell.note && toggleNote(`${row.name}:${col}`)}
+                        aria-label={`${row.name}, ${col}: ${RW_STATE_LABEL[cell.s]}${cell.note ? `. ${cell.note}` : ''}`}
                       >
                         <RwGlyph state={cell.s} />
                         {cell.note ? (
